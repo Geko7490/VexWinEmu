@@ -9,10 +9,12 @@ root = Path(sys.argv[1]).resolve()
 java = root / "app/src/main/java/com/winlator/cmod"
 
 def replace(path, old, new):
-    text = path.read_text(encoding="utf-8")
+    raw = path.read_bytes()
+    newline = "\r\n" if b"\r\n" in raw else "\n"
+    text = raw.decode("utf-8").replace("\r\n", "\n")
     if text.count(old) != 1:
         raise RuntimeError(f"Missing or ambiguous patch anchor: {path}: {old[:100]}")
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    path.write_bytes(text.replace(old, new, 1).replace("\n", newline).encode("utf-8"))
 
 gradle = root / "app/build.gradle"
 replace(gradle, 'versionCode 23', 'versionCode 41')
@@ -62,10 +64,9 @@ replace(shortcuts, "    private void browseForGameExecutable() {\n        Intent
 # New containers only: enable FSR, keep frame generation opt-in, use 30 FPS cap.
 # Preserve custom graphics settings (PanVK, BCn modes) on existing containers.
 manager = java / "container/ContainerManager.java"
-replace(manager, "            container.loadData(data);\n", "            container.loadData(data);\n") if False else None
 replace(manager, "            container.setRootDir(containerDir);\n            container.loadData(data);", """            container.setRootDir(containerDir);
             container.loadData(data);
-            if (VexNativeDefaults.isPoco()) {
+            if (com.winlator.cmod.VexNativeDefaults.isPoco()) {
                 container.setScreenSize("960x540");
                 container.setGraphicsDriver(Container.DEFAULT_GRAPHICS_DRIVER);
                 container.setGraphicsDriverConfig(Container.DEFAULT_GRAPHICSDRIVERCONFIG);
@@ -78,7 +79,6 @@ replace(manager, "            container.setRootDir(containerDir);\n            c
                 post.frameGenTarget = 60;
                 container.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, post.toString());
             }""")
-replace(manager, "if (VexNativeDefaults.isPoco())", "if (com.winlator.cmod.VexNativeDefaults.isPoco())")
 
 for p in (repo / "native-overlay").rglob("*"):
     if p.is_file():
