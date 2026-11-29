@@ -166,6 +166,37 @@ replace_once(display,
                 ? VexPocoProfileSpec.BOX64
                 : (shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset()));""")
 
+# Use persistent per-container cache instead of temporary directories.
+# Android sustained performance is a hint, not a forced clock or root tweak.
+replace_once(display,
+    "        guestProgramLauncherComponent.setEnvVars(envVars);",
+    """        if (container != null && VexPocoProfile.isTargetDevice()) {
+            File cache = new File(rootPath + RootFS.USER_CACHE_PATH, "vex-mali");
+            if (cache.isDirectory() || cache.mkdirs()) {
+                envVars.put("MESA_SHADER_CACHE_DIR", cache.getAbsolutePath());
+                envVars.put("XDG_CACHE_HOME", cache.getAbsolutePath());
+            }
+        }
+        guestProgramLauncherComponent.setEnvVars(envVars);""")
+replace_once(display,
+    "        super.onResume();",
+    """        super.onResume();
+        if (VexPocoProfile.isTargetDevice() && android.os.Build.VERSION.SDK_INT >= 24) {
+            android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
+            if (power != null && power.isSustainedPerformanceModeSupported()) {
+                getWindow().setSustainedPerformanceMode(true);
+            }
+        }""")
+replace_once(display,
+    "        super.onPause();",
+    """        super.onPause();
+        if (VexPocoProfile.isTargetDevice() && android.os.Build.VERSION.SDK_INT >= 24) {
+            android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
+            if (power != null && power.isSustainedPerformanceModeSupported()) {
+                getWindow().setSustainedPerformanceMode(false);
+            }
+        }""")
+
 for p in (repo / "overlay").rglob("*"):
     if p.is_file():
         dst = root / p.relative_to(repo / "overlay")
