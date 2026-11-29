@@ -141,6 +141,31 @@ replace_once(workspace,
             WineInfo.fromIdentifier(requireContext(), container.getWineVersion()).toString(), container.getScreenSize()));''',
     '''        containerDetails.setText("Tek profil • POCO X6 Pro / Mali-G615 • 960x540 • Vortek + DXVK");''')
 
+# Apply the fixed Mali profile at launch as well: older shortcuts otherwise
+# override container graphics, resolution, DXVK cap and Box64.
+replace_once(display,
+    "            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);",
+    """            if (VexPocoProfile.isTargetDevice()) {
+                graphicsDriver = VexPocoProfileSpec.GRAPHICS;
+                graphicsDriverConfig = "";
+                dxwrapper = VexPocoProfileSpec.DX_WRAPPER;
+                dxwrapperConfig = VexPocoProfileSpec.DX_CONFIG;
+                screenInfo = new ScreenInfo(VexPocoProfileSpec.SCREEN);
+            }
+            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);""")
+replace_once(display,
+    '            if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));',
+    """            if (shortcut != null) {
+                if (VexPocoProfile.isTargetDevice()) {
+                    envVars.putAll(VexPocoProfileSpec.mergeEnv(shortcut.getExtra("envVars")));
+                } else envVars.putAll(shortcut.getExtra("envVars"));
+            }""")
+replace_once(display,
+    '            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());',
+    """            guestProgramLauncherComponent.setBox64Preset(VexPocoProfile.isTargetDevice()
+                ? VexPocoProfileSpec.BOX64
+                : (shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset()));""")
+
 for p in (repo / "overlay").rglob("*"):
     if p.is_file():
         dst = root / p.relative_to(repo / "overlay")
