@@ -1,0 +1,47 @@
+name: VEX WinEmu V0.5 Native Mali
+on:
+  push:
+    branches: [v0.4-mali-loop]
+    paths:
+      - 'scripts/*mali-native*'
+      - 'native-overlay/**'
+      - '.github/workflows/mali-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install toolchain
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+      - name: Integrate full pinned Mali+ source
+        run: bash scripts/prepare-mali-native.sh
+      - name: Compile native engine and Android app
+        working-directory: work/winlator-mali
+        run: bash gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleStandardDebug
+      - name: Verify package and real native components
+        run: |
+          mkdir -p dist-native
+          apk=dist-native/VexWinEmu-V0.5.0-Native-Mali-arm64.apk
+          cp work/winlator-mali/app/build/outputs/apk/standard/debug/app-standard-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='41' versionName='0.5.0-mali-native'"
+          python3 scripts/verify-mali-native.py "$apk"
+          cp work/winlator-mali/LICENSE dist-native/UPSTREAM-LICENSE.txt
+          cp NATIVE_MALI.md dist-native/
+          (cd dist-native && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VexWinEmu-V0.5.0-Native-Mali-arm64
+          path: dist-native/
+          if-no-files-found: error
