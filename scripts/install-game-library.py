@@ -51,8 +51,8 @@ replace_once(workspace, "        LinearLayout entryPoints = new LinearLayout(con
         LinearLayout entryPoints = new LinearLayout(context);''')
 
 build = "app/build.gradle"
-replace_once(build, "versionCode 35", "versionCode 39")
-replace_once(build, 'versionName "0.1.2-workspace"', 'versionName "0.3.1-poco-smooth"')
+replace_once(build, "versionCode 35", "versionCode 40")
+replace_once(build, 'versionName "0.1.2-workspace"', 'versionName "0.4.0-mali-loop"')
 replace_once(build, "    implementation 'androidx.appcompat:appcompat:1.4.0'",
              "    implementation 'androidx.appcompat:appcompat:1.4.0'\n    implementation 'androidx.documentfile:documentfile:1.0.1'")
 
@@ -139,7 +139,7 @@ replace_once(workspace,
 replace_once(workspace,
     '''        containerDetails.setText(getString(R.string.vex_workspace_meta,
             WineInfo.fromIdentifier(requireContext(), container.getWineVersion()).toString(), container.getScreenSize()));''',
-    '''        containerDetails.setText("Tek profil • POCO X6 Pro / Mali-G615 • 960x540 • Vortek + DXVK");''')
+    '''        containerDetails.setText("Tek profil • POCO X6 Pro / Mali-G615 • 960x540 • Vortek + DXVK • 30 FPS");''')
 
 # Apply the fixed Mali profile at launch as well: older shortcuts otherwise
 # override container graphics, resolution, DXVK cap and Box64.
@@ -174,7 +174,7 @@ replace_once(display,
             File cache = new File(rootPath + RootFS.USER_CACHE_PATH, "vex-mali");
             if (cache.isDirectory() || cache.mkdirs()) {
                 envVars.put("MESA_SHADER_CACHE_DIR", cache.getAbsolutePath());
-                envVars.put("XDG_CACHE_HOME", cache.getAbsolutePath());
+                envVars.put("XDG_CACHE_HOME", rootPath + RootFS.USER_CACHE_PATH);
             }
         }
         guestProgramLauncherComponent.setEnvVars(envVars);""")
