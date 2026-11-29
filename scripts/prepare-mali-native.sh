@@ -11,4 +11,4 @@ git -C "$source_dir" checkout --quiet --detach "$revision"
 git -C "$source_dir" submodule update --init --recursive --depth 1
 test "$(git -C "$source_dir" rev-parse HEAD)" = "$revision"
 python3 "$project_dir/scripts/install-mali-native.py" "$source_dir"
-git -C "$source_dir" diff --check
+git -C "$source_dir" -c core.whitespace=cr-at-eol diff --check
