@@ -1,4 +1,4 @@
-# VEX Win Emulator V0.3.1 — POCO X6 Pro Smooth (single profile)
+# VEX Win Emulator V0.4.0 — POCO X6 Pro Mali (experimental single profile)
 
 **Uygulama Ekle → Klasör Seç → EXE Seç → Kütüphaneye Ekle → Oyna**
 
@@ -19,15 +19,26 @@ This build is specifically configured for the **POCO X6 Pro (Dimensity 8300 Ultr
 | Game resolution | 960 × 540 |
 | Vulkan backend | Vortek |
 | OpenGL backend | Gladio |
-| D3D9-11 | DXVK |
-| Box64 | PERFORMANCE |
+| D3D9-11 | DXVK, 30 FPS cap |
+| Box64 | INTERMEDIATE |
 | CPU affinity | All 8 logical cores (0–7); Android scheduler determines little/big core placement |
-| Shader cache | 1024 MB |
+| Shader cache | 1024 MB, persistent per-container Mesa cache directory |
 | Wine | WINEESYNC=1; WINEDEBUG=-all |
 
 A single `POCO X6 Pro` container is created on first use, and existing containers are automatically migrated **without deleting game folders, Wine prefixes, saves, or desktop shortcuts**. Technical advanced settings remain in the Winlator menus for diagnostics, but launching/creating containers enforces the same one profile. The default Vulkan/OpenGL drivers already support Mali in upstream Winlator; this is a preset and integration update, not a replacement GPU driver or proven FPS improvement. **Actual FPS and stability require a POCO X6 Pro device test.** This build intentionally does not expose extra device profiles.
 
-## V0.3.1 frame-time stability fix
+## V0.4.0: six-pass Mali tuning
+
+- Fixed 30 FPS DXVK cap for D3D9/10/11; this does not guarantee 30 FPS.
+- Intermediate Box64 preset, based on [Winlator Mali's recommended starting settings](https://github.com/GunaCharanTeja/WinlatorMali), trades aggressive dynarec settings for compatibility; actual performance needs comparison.
+- Existing shortcut overrides can no longer bypass the fixed graphics, resolution, DXVK or Box64 profile on POCO X6 Pro.
+- Retain unrelated game environment variables; remove Turnip/Zink flags from the Mali profile. Persist Mesa shader cache across sessions; DXVK's existing state cache is unchanged.
+- Request Android sustained performance mode during gameplay only if the device supports it.
+- Add tests and CI for the new profile. Device FPS and stability are not verified.
+
+**Native port limitation:** [Winlator Mali+](https://github.com/adesyaefull/WinlatorMaliPlus) uses a different Bionic/EGL and Vulkan wrapper stack. The current project retains Vortek/Gladio (Vortek already performs format emulation and texture decoding). Its BCn→ASTC/ETC2 persistent texture-cache implementation, ZeroFG, FSR and PanVK were not ported; they require a compatible native renderer/driver integration and device validation. The Mesa shader cache is not a BCn texture cache. No unsupported wrapper flags or foreign binaries were added.
+
+## V0.3.1 frame-time stability fix (history)
 
 V0.3.0 incorrectly pinned Wine/Box64 workloads to only CPUs 4–7. That left four cores unused within the game process and could increase contention between Wine and game threads, producing uneven frame times. V0.3.1 lets the process use **all eight cores**, with big/little placement handled by the Android scheduler. The fixed single profile is retained; the profile ID is updated so existing containers migrate on load without rewriting Wine prefixes or game files.
 
