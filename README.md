@@ -27,6 +27,10 @@ This build is specifically configured for the **POCO X6 Pro (Dimensity 8300 Ultr
 
 A single `POCO X6 Pro` container is created on first use, and existing containers are automatically migrated **without deleting game folders, Wine prefixes, saves, or desktop shortcuts**. Technical advanced settings remain in the Winlator menus for diagnostics, but launching/creating containers enforces the same one profile. The default Vulkan/OpenGL drivers already support Mali in upstream Winlator; this is a preset and integration update, not a replacement GPU driver or proven FPS improvement. **Actual FPS and stability require a POCO X6 Pro device test.** This build intentionally does not expose extra device profiles.
 
+## V0.5.0 Native Mali (separate build)
+
+See [NATIVE_MALI.md](NATIVE_MALI.md) and the [native APK workflow](https://github.com/Geko7490/VexWinEmu/actions/workflows/mali-native.yml). The new build integrates the pinned Mali+ Bionic source, BCn layer, ZeroFG, FSR and PanVK manager with the VEX full-folder importer. The legacy Vortek build below stays separate. Build and device validation are still pending.
+
 ## V0.4.0: six-pass Mali tuning
 
 - Fixed 30 FPS DXVK cap for D3D9/10/11; this does not guarantee 30 FPS.
