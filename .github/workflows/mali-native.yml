@@ -48,16 +48,16 @@ jobs:
       - name: Verify package and real native components
         run: |
           mkdir -p dist-native
-          apk=dist-native/VexWinEmu-V0.5.1-Native-Mali-arm64.apk
+          apk=dist-native/VexWinEmu-V0.5.2-Native-Mali-arm64.apk
           cp work/winlator-mali/app/build/outputs/apk/standard/debug/app-standard-debug.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='42' versionName='0.5.1-mali-native'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='43' versionName='0.5.2-mali-native'"
           python3 scripts/verify-mali-native.py "$apk"
           cp work/winlator-mali/LICENSE dist-native/UPSTREAM-LICENSE.txt
           cp NATIVE_MALI.md dist-native/
           (cd dist-native && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: VexWinEmu-V0.5.1-Native-Mali-arm64
+          name: VexWinEmu-V0.5.2-Native-Mali-arm64
           path: dist-native/
           if-no-files-found: error

@@ -17,8 +17,8 @@ def replace(path, old, new):
     path.write_bytes(text.replace(old, new, 1).replace("\n", newline).encode("utf-8"))
 
 gradle = root / "app/build.gradle"
-replace(gradle, 'versionCode 23', 'versionCode 42')
-replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.1-mali-native"')
+replace(gradle, 'versionCode 23', 'versionCode 43')
+replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.2-mali-native"')
 # Keep the original standard application ID to avoid breaking bundled native paths;
 # it is different from the legacy VEX package com.winlator.
 replace(gradle, 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "Winlator Mali+"', 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "VEX WinEmu Mali"')
@@ -67,17 +67,17 @@ manager = java / "container/ContainerManager.java"
 replace(manager, "            container.setRootDir(containerDir);\n            container.loadData(data);", """            container.setRootDir(containerDir);
             container.loadData(data);
             if (com.winlator.cmod.VexNativeDefaults.isPoco()) {
-                container.setScreenSize("960x540");
+                if (!data.has("screenSize")) container.setScreenSize("960x540");
                 container.setCPUList(Container.getFallbackCPUList());
                 container.setCPUListWoW64(Container.getFallbackCPUList());
                 container.setBox64Preset(com.winlator.cmod.box64.Box64Preset.INTERMEDIATE);
                 container.setGraphicsDriver(Container.DEFAULT_GRAPHICS_DRIVER);
                 container.setGraphicsDriverConfig(Container.DEFAULT_GRAPHICSDRIVERCONFIG);
                 container.setDXWrapper(Container.DEFAULT_DXWRAPPER);
-                container.setDXWrapperConfig(Container.DEFAULT_DXWRAPPERCONFIG.replace("framerate=0,", "framerate=30,"));
-                com.winlator.cmod.renderer.PostProcessing post = new com.winlator.cmod.renderer.PostProcessing();
+
+                com.winlator.cmod.renderer.PostProcessing post = new com.winlator.cmod.renderer.PostProcessing(container.getExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY));
                 post.upscaler = com.winlator.cmod.renderer.PostProcessing.UPSCALER_FSR;
-                post.fpsLimit = 0;
+                if (container.getExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY).isEmpty()) post.fpsLimit = 30;
                 post.frameGen = false;
                 post.frameGenTarget = 60;
                 container.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, post.toString());
@@ -113,6 +113,45 @@ replace(display, "        super.onDestroy();", """        if (vexBenchmark != nu
         super.onDestroy();""")
 replace(shortcuts, "        inflater.inflate(R.menu.shortcuts_menu, menu);", """        inflater.inflate(R.menu.shortcuts_menu, menu);
         VexBenchmark.menu(this, menu);""")
+
+res = root / "app/src/main/res"
+for name in ("container_detail_fragment", "shortcut_settings_dialog"):
+    layout = res / "layout" / (name + ".xml")
+    text = layout.read_text()
+    label = text.rindex("<TextView", 0, text.index('android:text="@string/screen_size"'))
+    marker = text[label:text.index('android:text="@string/screen_size"') + len('android:text="@string/screen_size"')]
+    replace(layout, marker, '<include layout="@layout/vex_fps_setting" />\n\n                        ' + marker)
+replace(res / "values/arrays.xml", '<item>960x544 (16:9)</item>',
+        '<item>960x540 (16:9)</item>\n        <item>960x544 (16:9)</item>')
+
+details = java / "ContainerDetailFragment.java"
+old = "loadScreenSizeSpinner(view, isEditMode() ? container.getScreenSize() : Container.DEFAULT_SCREEN_SIZE);"
+replace(details, old, """boolean newPoco = !isEditMode() && VexNativeDefaults.isPoco();
+        loadScreenSizeSpinner(view, isEditMode() ? container.getScreenSize() :
+                (newPoco ? "960x540" : Container.DEFAULT_SCREEN_SIZE));
+        com.winlator.cmod.renderer.PostProcessing displaySettings = new com.winlator.cmod.renderer.PostProcessing(
+                isEditMode() ? container.getExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY) : "");
+        if (newPoco) displaySettings.fpsLimit = 30;
+        Spinner fpsChoice = VexFpsSetting.bind(view, displaySettings.fpsLimit);""")
+replace(details, "String screenSize = getScreenSize(view);",
+        "String screenSize = getScreenSize(view);\n                displaySettings.fpsLimit = VexFpsSetting.selected(fpsChoice);")
+replace(details, "container.setScreenSize(screenSize);",
+        "container.setScreenSize(screenSize);\n                    container.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, displaySettings.toString());")
+replace(details, 'rendererExtraData.put("rendererColorOrder", rendererColorOrderToSave);',
+        'rendererExtraData.put(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, displaySettings.toString());\n                    rendererExtraData.put("rendererColorOrder", rendererColorOrderToSave);')
+settings = java / "contentdialog/ShortcutSettingsDialog.java"
+anchor = "loadScreenSizeSpinner(getContentView(), shortcut.getExtra(\"screenSize\", shortcut.container.getScreenSize()), isDarkMode);"
+replace(settings, anchor, anchor + """
+        String gameDisplay = shortcut.getExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY);
+        com.winlator.cmod.renderer.PostProcessing displaySettings = new com.winlator.cmod.renderer.PostProcessing(
+                gameDisplay.isEmpty() ? shortcut.container.getExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY) : gameDisplay);
+        Spinner fpsChoice = com.winlator.cmod.VexFpsSetting.bind(getContentView(), displaySettings.fpsLimit);""")
+replace(settings, 'shortcut.putExtra("screenSize", screenSize);', '''shortcut.putExtra("screenSize", screenSize);
+                int chosenFps = com.winlator.cmod.VexFpsSetting.selected(fpsChoice);
+                if (displaySettings.fpsLimit != chosenFps) {
+                    displaySettings.fpsLimit = chosenFps;
+                    shortcut.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, displaySettings.toString());
+                }''')
 
 for p in (repo / "native-overlay").rglob("*"):
     if p.is_file():
