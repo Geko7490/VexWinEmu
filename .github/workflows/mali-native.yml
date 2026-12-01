@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/*mali-native*'
       - 'native-overlay/**'
+      - 'tests/VexImportedPathTest.java'
       - '.github/workflows/mali-native.yml'
   workflow_dispatch:
 permissions:
@@ -34,6 +35,11 @@ jobs:
           "$sdkmanager" --sdk_root="$sdk" --licenses < <(yes) > /dev/null
           "$sdkmanager" --sdk_root="$sdk" 'platforms;android-34' 'platform-tools' 'build-tools;35.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Test imported EXE paths
+        run: |
+          mkdir -p "$RUNNER_TEMP/vex-path-tests"
+          javac -d "$RUNNER_TEMP/vex-path-tests" native-overlay/app/src/main/java/com/winlator/cmod/VexImportedPath.java tests/VexImportedPathTest.java
+          java -cp "$RUNNER_TEMP/vex-path-tests" VexImportedPathTest
       - name: Integrate full pinned Mali+ source
         run: bash scripts/prepare-mali-native.sh
       - name: Compile native engine and Android app
@@ -42,16 +48,16 @@ jobs:
       - name: Verify package and real native components
         run: |
           mkdir -p dist-native
-          apk=dist-native/VexWinEmu-V0.5.0-Native-Mali-arm64.apk
+          apk=dist-native/VexWinEmu-V0.5.1-Native-Mali-arm64.apk
           cp work/winlator-mali/app/build/outputs/apk/standard/debug/app-standard-debug.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='41' versionName='0.5.0-mali-native'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='42' versionName='0.5.1-mali-native'"
           python3 scripts/verify-mali-native.py "$apk"
           cp work/winlator-mali/LICENSE dist-native/UPSTREAM-LICENSE.txt
           cp NATIVE_MALI.md dist-native/
           (cd dist-native && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: VexWinEmu-V0.5.0-Native-Mali-arm64
+          name: VexWinEmu-V0.5.1-Native-Mali-arm64
           path: dist-native/
           if-no-files-found: error

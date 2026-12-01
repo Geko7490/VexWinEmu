@@ -17,8 +17,8 @@ def replace(path, old, new):
     path.write_bytes(text.replace(old, new, 1).replace("\n", newline).encode("utf-8"))
 
 gradle = root / "app/build.gradle"
-replace(gradle, 'versionCode 23', 'versionCode 41')
-replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.0-mali-native"')
+replace(gradle, 'versionCode 23', 'versionCode 42')
+replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.1-mali-native"')
 # Keep the original standard application ID to avoid breaking bundled native paths;
 # it is different from the legacy VEX package com.winlator.
 replace(gradle, 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "Winlator Mali+"', 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "VEX WinEmu Mali"')
@@ -68,17 +68,51 @@ replace(manager, "            container.setRootDir(containerDir);\n            c
             container.loadData(data);
             if (com.winlator.cmod.VexNativeDefaults.isPoco()) {
                 container.setScreenSize("960x540");
+                container.setCPUList(Container.getFallbackCPUList());
+                container.setCPUListWoW64(Container.getFallbackCPUList());
+                container.setBox64Preset(com.winlator.cmod.box64.Box64Preset.INTERMEDIATE);
                 container.setGraphicsDriver(Container.DEFAULT_GRAPHICS_DRIVER);
                 container.setGraphicsDriverConfig(Container.DEFAULT_GRAPHICSDRIVERCONFIG);
                 container.setDXWrapper(Container.DEFAULT_DXWRAPPER);
                 container.setDXWrapperConfig(Container.DEFAULT_DXWRAPPERCONFIG.replace("framerate=0,", "framerate=30,"));
                 com.winlator.cmod.renderer.PostProcessing post = new com.winlator.cmod.renderer.PostProcessing();
                 post.upscaler = com.winlator.cmod.renderer.PostProcessing.UPSCALER_FSR;
-                post.fpsLimit = 30;
+                post.fpsLimit = 0;
                 post.frameGen = false;
                 post.frameGenTarget = 60;
                 container.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, post.toString());
             }""")
+
+# Decode imported shortcuts before the generic parser searches for a trailing "wine ".
+shortcut = java / "container/Shortcut.java"
+anchor = 'this.path = execArgs.lastIndexOf("wine ") != -1 ? StringUtils.unescape(execArgs.substring(execArgs.lastIndexOf("wine ") + 4)) : "";'
+replace(shortcut, anchor, 'String importedPath = com.winlator.cmod.VexImportedPath.decode(execArgs);\n        ' +
+        anchor.replace("this.path = ", "this.path = importedPath != null ? importedPath : "))
+
+hud = java / "widget/WinlatorHUD.java"
+replace(hud, "    public void onFrame() {", """    public volatile com.winlator.cmod.VexBenchmark benchmark;
+    public void onFrame() {""")
+replace(hud, "        lastOnFrameNs = now;", """        lastOnFrameNs = now;
+        if (benchmark != null) benchmark.frame(now);""")
+display = java / "XServerDisplayActivity.java"
+replace(display, "    private boolean usbRumbleClaimed = false;", """    private VexBenchmark vexBenchmark;
+    private boolean usbRumbleClaimed = false;""")
+replace(display, "        if (container != null && container.isShowFPS()) {\n            hudDataSource", """        if (shortcut != null && getSharedPreferences("vex_benchmark", 0).getBoolean("enabled", false))
+            vexBenchmark = new VexBenchmark(shortcut.name);
+        if (container != null && (container.isShowFPS() || vexBenchmark != null)) {
+            hudDataSource""")
+replace(display, "    private void configureHudFrameGenerationStats(WinlatorHUD hud) {", """    private void configureHudFrameGenerationStats(WinlatorHUD hud) {
+        hud.benchmark = vexBenchmark;""")
+replace(display, "        super.onResume();", """        super.onResume();
+        if (vexBenchmark != null) vexBenchmark.foreground(true);""")
+replace(display, "        super.onPause();", """        super.onPause();
+        if (vexBenchmark != null) vexBenchmark.foreground(false);""")
+replace(display, "            com.winlator.cmod.logs.SessionLog.stopAndWait(this);", """            if (vexBenchmark != null) vexBenchmark.save(this);
+            com.winlator.cmod.logs.SessionLog.stopAndWait(this);""")
+replace(display, "        super.onDestroy();", """        if (vexBenchmark != null) vexBenchmark.save(this);
+        super.onDestroy();""")
+replace(shortcuts, "        inflater.inflate(R.menu.shortcuts_menu, menu);", """        inflater.inflate(R.menu.shortcuts_menu, menu);
+        VexBenchmark.menu(this, menu);""")
 
 for p in (repo / "native-overlay").rglob("*"):
     if p.is_file():
