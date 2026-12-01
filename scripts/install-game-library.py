@@ -51,8 +51,8 @@ replace_once(workspace, "        LinearLayout entryPoints = new LinearLayout(con
         LinearLayout entryPoints = new LinearLayout(context);''')
 
 build = "app/build.gradle"
-replace_once(build, "versionCode 35", "versionCode 40")
-replace_once(build, 'versionName "0.1.2-workspace"', 'versionName "0.4.0-mali-loop"')
+replace_once(build, "versionCode 35", "versionCode 41")
+replace_once(build, 'versionName "0.1.2-workspace"', 'versionName "0.4.1-mali"')
 replace_once(build, "    implementation 'androidx.appcompat:appcompat:1.4.0'",
              "    implementation 'androidx.appcompat:appcompat:1.4.0'\n    implementation 'androidx.documentfile:documentfile:1.0.1'")
 
@@ -141,11 +141,17 @@ replace_once(workspace,
             WineInfo.fromIdentifier(requireContext(), container.getWineVersion()).toString(), container.getScreenSize()));''',
     '''        containerDetails.setText("Tek profil • POCO X6 Pro / Mali-G615 • 960x540 • Vortek + DXVK • 30 FPS");''')
 
-# Apply the fixed Mali profile at launch as well: older shortcuts otherwise
-# override container graphics, resolution, DXVK cap and Box64.
+# Older shortcuts inherit the POCO defaults until their owner saves game settings.
+settings = "app/src/main/java/com/winlator/contentdialog/ShortcutSettingsDialog.java"
+replace_once(settings, "            shortcut.saveData();",
+    '            shortcut.putExtra("vexUseGameSettings", "1");\n            shortcut.saveData();')
+replace_once(display, "    @Override\n    public void onCreate(Bundle savedInstanceState) {",
+    '    private boolean usePocoLaunchDefaults() {\n'
+    '        return VexPocoProfile.isTargetDevice() && (shortcut == null || !"1".equals(shortcut.getExtra("vexUseGameSettings")));\n'
+    '    }\n\n    @Override\n    public void onCreate(Bundle savedInstanceState) {')
 replace_once(display,
     "            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);",
-    """            if (VexPocoProfile.isTargetDevice()) {
+    """            if (usePocoLaunchDefaults()) {
                 graphicsDriver = VexPocoProfileSpec.GRAPHICS;
                 graphicsDriverConfig = "";
                 dxwrapper = VexPocoProfileSpec.DX_WRAPPER;
@@ -162,7 +168,7 @@ replace_once(display,
             }""")
 replace_once(display,
     '            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());',
-    """            guestProgramLauncherComponent.setBox64Preset(VexPocoProfile.isTargetDevice()
+    """            guestProgramLauncherComponent.setBox64Preset(usePocoLaunchDefaults()
                 ? VexPocoProfileSpec.BOX64
                 : (shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset()));""")
 
@@ -196,6 +202,35 @@ replace_once(display,
                 getWindow().setSustainedPerformanceMode(false);
             }
         }""")
+
+# Share the session statistics code with the native build so both APKs report
+# averages and frame times in the same units.
+benchmark = repo / "native-overlay/app/src/main/java/com/winlator/cmod/VexBenchmark.java"
+(root / "app/src/main/java/com/winlator/VexBenchmark.java").write_text(
+    benchmark.read_text().replace("package com.winlator.cmod;", "package com.winlator;"))
+replace_once(workspace, "    private ExecutorService loader;", """    @Override
+    public void onCreateOptionsMenu(android.view.Menu menu, android.view.MenuInflater inflater) {
+        super.onCreateOptionsMenu(menu, inflater);
+        VexBenchmark.menu(this, menu);
+    }
+    private ExecutorService loader;""")
+replace_once(workspace, "        loader = Executors.newSingleThreadExecutor();",
+    "        setHasOptionsMenu(true);\n        loader = Executors.newSingleThreadExecutor();")
+replace_once(display, "    private Shortcut shortcut;", "    private Shortcut shortcut;\n    private VexBenchmark vexBenchmark;")
+replace_once(display, "            String graphicsDriver = container.getGraphicsDriver();", """            if (shortcut != null && getSharedPreferences("vex_benchmark", 0).getBoolean("enabled", false))
+                vexBenchmark = new VexBenchmark(shortcut.name);
+            String graphicsDriver = container.getGraphicsDriver();""")
+replace_once(display, "container.getHUDMode() != FrameRating.Mode.DISABLED.ordinal())",
+    "(vexBenchmark != null || container.getHUDMode() != FrameRating.Mode.DISABLED.ordinal()))")
+replace_once(display, "                if (window.id == frameRatingWindowId) frameRating.update();", """                if (window.id == frameRatingWindowId) {
+                    if (vexBenchmark != null) vexBenchmark.frame(System.nanoTime());
+                    frameRating.update();
+                }""")
+for hook, statement in [("super.onResume();", "vexBenchmark.foreground(true);"),
+                        ("super.onPause();", "vexBenchmark.foreground(false);"),
+                        ("private void exit() {", "vexBenchmark.save(this);"),
+                        ("protected void onDestroy() {", "vexBenchmark.save(this);")]:
+    replace_once(display, hook, hook + "\n        if (vexBenchmark != null) " + statement)
 
 for p in (repo / "overlay").rglob("*"):
     if p.is_file():
