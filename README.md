@@ -1,4 +1,4 @@
-# VEX Win Emulator V0.4.0 — POCO X6 Pro Mali (experimental single profile)
+# VEX Win Emulator for POCO X6 Pro
 
 **Uygulama Ekle → Klasör Seç → EXE Seç → Kütüphaneye Ekle → Oyna**
 
@@ -27,9 +27,9 @@ This build is specifically configured for the **POCO X6 Pro (Dimensity 8300 Ultr
 
 A single `POCO X6 Pro` container is created on first use, and existing containers are automatically migrated **without deleting game folders, Wine prefixes, saves, or desktop shortcuts**. Technical advanced settings remain in the Winlator menus for diagnostics, but launching/creating containers enforces the same one profile. The default Vulkan/OpenGL drivers already support Mali in upstream Winlator; this is a preset and integration update, not a replacement GPU driver or proven FPS improvement. **Actual FPS and stability require a POCO X6 Pro device test.** This build intentionally does not expose extra device profiles.
 
-## V0.5.0 Native Mali (separate build)
+## Native Mali 0.5.1 and Vortek 0.4.1
 
-See [NATIVE_MALI.md](NATIVE_MALI.md) and the [native APK workflow](https://github.com/Geko7490/VexWinEmu/actions/workflows/mali-native.yml). The new build integrates the pinned Mali+ Bionic source, BCn layer, ZeroFG, FSR and PanVK manager with the VEX full-folder importer. The legacy Vortek build below stays separate. Build and device validation are still pending.
+See [NATIVE_MALI.md](NATIVE_MALI.md) and the [native APK workflow](https://github.com/Geko7490/VexWinEmu/actions/workflows/mali-native.yml). The new build integrates the pinned Mali+ Bionic source, BCn layer, ZeroFG, FSR and PanVK manager with the VEX full-folder importer. The legacy Vortek build below stays separate. Both APKs passed CI packaging and signature verification. On-device performance is unmeasured. [Native Mali 0.5.1 APK archive](https://github.com/Geko7490/VexWinEmu/actions/runs/46653738320/artifacts/15491962070) · [Vortek 0.4.1 APK archive](https://github.com/Geko7490/VexWinEmu/actions/runs/46654627319/artifacts/15492377329). In Vortek 0.4.1, saving the shortcut settings opts that game into its own graphics, resolution and Box64 choices. The performance measurement entry records two play sessions for comparison. See the native notes for migration of imported games and saves.
 
 ## V0.4.0: six-pass Mali tuning
 
