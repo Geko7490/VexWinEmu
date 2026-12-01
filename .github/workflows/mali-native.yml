@@ -42,22 +42,46 @@ jobs:
           java -cp "$RUNNER_TEMP/vex-path-tests" VexImportedPathTest
       - name: Integrate full pinned Mali+ source
         run: bash scripts/prepare-mali-native.sh
+      - name: Bundle verified offline Windows runtime and prefix
+        run: bash scripts/bundle-mali-native.sh work/winlator-mali/app/src/main/assets
       - name: Compile native engine and Android app
         working-directory: work/winlator-mali
         run: bash gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleStandardDebug
       - name: Verify package and real native components
         run: |
           mkdir -p dist-native
-          apk=dist-native/VexWinEmu-V0.5.2-Native-Mali-arm64.apk
+          apk=dist-native/VexWinEmu-V0.5.3-Offline-Mali-arm64.apk
           cp work/winlator-mali/app/build/outputs/apk/standard/debug/app-standard-debug.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.winlator.mali.plus' versionCode='43' versionName='0.5.2-mali-native'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.vexwinemu.mali.offline' versionCode='44' versionName='0.5.3-offline'"
           python3 scripts/verify-mali-native.py "$apk"
           cp work/winlator-mali/LICENSE dist-native/UPSTREAM-LICENSE.txt
           cp NATIVE_MALI.md dist-native/
+          cp scripts/test-offline-launch.sh dist-native/
           (cd dist-native && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: VexWinEmu-V0.5.2-Native-Mali-arm64
+          name: VexWinEmu-V0.5.3-Offline-Mali-arm64
           path: dist-native/
           if-no-files-found: error
+
+  offline-first-launch:
+    needs: native-arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VexWinEmu-V0.5.3-Offline-Mali-arm64
+          path: dist
+      - name: Allow hardware accelerated Android emulator
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          disk-size: 8192M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash -eu dist/test-offline-launch.sh

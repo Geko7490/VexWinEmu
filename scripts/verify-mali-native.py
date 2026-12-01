@@ -4,6 +4,8 @@ from zipfile import ZipFile
 
 required = (
     "assets/imagefs.tzst",
+    "assets/proton-10-arm64ec.tzst",
+    "assets/proton-10-arm64ec_container_pattern.tzst",
     "assets/graphics_driver/wrapper.tzst",
     "assets/graphics_driver/leegao_bcn.tzst",
     "assets/graphics_driver/leegao_bcn_legacy.tzst",

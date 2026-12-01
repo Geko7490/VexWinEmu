@@ -17,11 +17,11 @@ def replace(path, old, new):
     path.write_bytes(text.replace(old, new, 1).replace("\n", newline).encode("utf-8"))
 
 gradle = root / "app/build.gradle"
-replace(gradle, 'versionCode 23', 'versionCode 43')
-replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.2-mali-native"')
+replace(gradle, 'versionCode 23', 'versionCode 44')
+replace(gradle, 'versionName "1.2.1 Bionic"', 'versionName "0.5.3-offline"')
 # Keep the original standard application ID to avoid breaking bundled native paths;
 # it is different from the legacy VEX package com.winlator.
-replace(gradle, 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "Winlator Mali+"', 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "VEX WinEmu Mali"')
+replace(gradle, 'standard {\n            dimension "version"\n            applicationId "com.winlator.mali.plus"\n            resValue "string", "app_name", "Winlator Mali+"', 'standard {\n            dimension "version"\n            applicationId "com.vexwinemu.mali.offline"\n            resValue "string", "app_name", "VEX WinEmu Offline"')
 replace(gradle, "    implementation 'androidx.appcompat:appcompat:1.4.0'", "    implementation 'androidx.appcompat:appcompat:1.4.0'\n    implementation 'androidx.documentfile:documentfile:1.0.1'")
 
 shortcuts = java / "ShortcutsFragment.java"
@@ -152,6 +152,61 @@ replace(settings, 'shortcut.putExtra("screenSize", screenSize);', '''shortcut.pu
                     displaySettings.fpsLimit = chosenFps;
                     shortcut.putExtra(com.winlator.cmod.renderer.PostProcessing.EXTRA_KEY, displaySettings.toString());
                 }''')
+
+# Self-contained first launch. The two Proton assets are verified by the build.
+main = java / "MainActivity.java"
+replace(main, "    public ContainerManager getContainerManager() {", """    private final VexOfflineSetup offlineSetup = new VexOfflineSetup(this);
+
+    public void startOfflineSetup() {
+        if (!isFinishing() && !isDestroyed() && !ImageFsInstaller.installIfNeeded(this)) offlineSetup.start();
+    }
+
+    public ContainerManager getContainerManager() {""")
+replace(main, "selectedMenuItemId > 0 ? selectedMenuItemId : R.id.main_menu_containers",
+        "selectedMenuItemId > 0 ? selectedMenuItemId : R.id.main_menu_shortcuts")
+contents = main.read_text()
+start = contents.index("            if (checkStoragePermissions()) {")
+end = contents.index("    @Override\n    public void onConfigurationChanged", start)
+replace(main, contents[start:end], """        }
+    }
+
+""")
+replace(main, """        if (checkStoragePermissions()) {
+            if (!ImageFsInstaller.installIfNeeded(this)) {
+                com.winlator.cmod.contents.WineDownloader.checkFirstLaunchWineSetup(this);
+            }
+        }""", "        if (!editInputControls) startOfflineSetup();")
+installer = java / "xenvironment/ImageFsInstaller.java"
+replace(installer, "                    installWineFromAssets(activity);", "                    // Proton is installed transactionally after the base filesystem.")
+replace(installer, "            try {\n                clearRootDir(rootDir);",
+        "            boolean installed = false;\n            try {\n                clearRootDir(rootDir);")
+replace(installer, "                    resetContainerImgVersions(activity);", "                    resetContainerImgVersions(activity);\n                    installed = true;")
+replace(installer, "                else AppUtils.showToast(activity, R.string.unable_to_install_system_files);",
+        """            } catch (RuntimeException error) {
+                android.util.Log.e("VexSetup", "Base filesystem installation failed", error);""")
+replace(installer, "                isInstalling.set(false);", "                boolean complete = installed;\n                isInstalling.set(false);")
+replace(installer, """                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        com.winlator.cmod.contents.WineDownloader.checkFirstLaunchWineSetup(activity);
+                    }""", """                    MainActivity current = latestActivity.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    if (complete) current.startOfflineSetup();
+                    else new androidx.appcompat.app.AlertDialog.Builder(current)
+                            .setMessage("Sistem dosyaları açılamadı. Boş alanı kontrol edip tekrar dene.")
+                            .setPositiveButton("Tekrar dene", (d,w) -> installFromAssets(current))
+                            .setNegativeButton("Kapat", (d,w) -> current.finish()).setCancelable(false).show();""")
+replace(installer, "    public static boolean installIfNeeded(final MainActivity activity) {",
+        """    private static java.lang.ref.WeakReference<MainActivity> latestActivity = new java.lang.ref.WeakReference<>(null);
+    public static boolean installIfNeeded(final MainActivity activity) {
+        latestActivity = new java.lang.ref.WeakReference<>(activity);""")
+replace(manager, "    private Container createContainer(JSONObject data, ContentsManager contentsManager)",
+        "    public Container createContainer(JSONObject data, ContentsManager contentsManager)")
+replace(shortcuts, "                String[] names = new String[containers.size()];",
+        """                if (containers.size() == 1) {
+                    VexGameImporter.importFolder((MainActivity)requireActivity(), containers.get(0), uri,
+                        () -> { if (isAdded() && getView() != null) loadShortcutsList(); });
+                    return;
+                }
+                String[] names = new String[containers.size()];""")
 
 for p in (repo / "native-overlay").rglob("*"):
     if p.is_file():
