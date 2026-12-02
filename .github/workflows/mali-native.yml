@@ -1,0 +1,87 @@
+name: VEX WinEmu V0.5 Native Mali
+on:
+  push:
+    branches: [v0.4-mali-loop]
+    paths:
+      - 'scripts/*mali-native*'
+      - 'native-overlay/**'
+      - 'tests/VexImportedPathTest.java'
+      - '.github/workflows/mali-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK and NDK
+        run: |
+          sdk="$RUNNER_TEMP/vex-android-sdk"
+          cli="$RUNNER_TEMP/android-cli.zip"
+          mkdir -p "$sdk"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$cli"
+          printf '%s  %s\n' 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258 "$cli" | sha256sum -c
+          unzip -q "$cli" -d "$RUNNER_TEMP/vex-android-cli"
+          sdkmanager="$RUNNER_TEMP/vex-android-cli/cmdline-tools/bin/sdkmanager"
+          "$sdkmanager" --sdk_root="$sdk" --licenses < <(yes) > /dev/null
+          "$sdkmanager" --sdk_root="$sdk" 'platforms;android-34' 'platform-tools' 'build-tools;35.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Test imported EXE paths
+        run: |
+          mkdir -p "$RUNNER_TEMP/vex-path-tests"
+          javac -d "$RUNNER_TEMP/vex-path-tests" native-overlay/app/src/main/java/com/winlator/cmod/VexImportedPath.java tests/VexImportedPathTest.java
+          java -cp "$RUNNER_TEMP/vex-path-tests" VexImportedPathTest
+      - name: Integrate full pinned Mali+ source
+        run: bash scripts/prepare-mali-native.sh
+      - name: Bundle verified offline Windows runtime and prefix
+        run: bash scripts/bundle-mali-native.sh work/winlator-mali/app/src/main/assets
+      - name: Compile native engine and Android app
+        working-directory: work/winlator-mali
+        run: bash gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleStandardDebug
+      - name: Verify package and real native components
+        run: |
+          mkdir -p dist-native
+          apk=dist-native/VexWinEmu-V0.5.3-Offline-Mali-arm64.apk
+          cp work/winlator-mali/app/build/outputs/apk/standard/debug/app-standard-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "name='com.vexwinemu.mali.offline' versionCode='44' versionName='0.5.3-offline'"
+          python3 scripts/verify-mali-native.py "$apk"
+          cp work/winlator-mali/LICENSE dist-native/UPSTREAM-LICENSE.txt
+          cp NATIVE_MALI.md dist-native/
+          cp scripts/test-offline-launch.sh dist-native/
+          (cd dist-native && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VexWinEmu-V0.5.3-Offline-Mali-arm64
+          path: dist-native/
+          if-no-files-found: error
+
+  offline-first-launch:
+    needs: native-arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VexWinEmu-V0.5.3-Offline-Mali-arm64
+          path: dist
+      - name: Allow hardware accelerated Android emulator
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          disk-size: 8192M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash -eu dist/test-offline-launch.sh

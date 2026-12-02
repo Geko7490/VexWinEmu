@@ -26,6 +26,7 @@ public final class VexPocoProfile {
 
     public static boolean apply(Container c) {
         if (c == null) return false;
+        if (!isTargetDevice()) return false;
         boolean changed = false;
         changed |= replaceScreen(c);
         changed |= replaceGraphics(c);
@@ -66,16 +67,16 @@ public final class VexPocoProfile {
             c.setDXWrapper(DXWrappers.DXVK);
             changed = true;
         }
-        if (!"".equals(c.getDXWrapperConfig())) {
-            c.setDXWrapperConfig("");
+        if (!VexPocoProfileSpec.DX_CONFIG.equals(c.getDXWrapperConfig())) {
+            c.setDXWrapperConfig(VexPocoProfileSpec.DX_CONFIG);
             changed = true;
         }
         return changed;
     }
 
     private static boolean replaceBox64(Container c) {
-        if (Box64Preset.PERFORMANCE.equals(c.getBox64Preset())) return false;
-        c.setBox64Preset(Box64Preset.PERFORMANCE);
+        if (Box64Preset.INTERMEDIATE.equals(c.getBox64Preset())) return false;
+        c.setBox64Preset(Box64Preset.INTERMEDIATE);
         return true;
     }
 
@@ -94,8 +95,9 @@ public final class VexPocoProfile {
     }
 
     private static boolean replaceEnv(Container c) {
-        if (VexPocoProfileSpec.ENV.equals(c.getEnvVars())) return false;
-        c.setEnvVars(VexPocoProfileSpec.ENV);
+        String merged = VexPocoProfileSpec.mergeEnv(c.getEnvVars());
+        if (merged.equals(c.getEnvVars())) return false;
+        c.setEnvVars(merged);
         return true;
     }
 }
